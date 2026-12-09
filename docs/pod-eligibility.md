@@ -49,7 +49,7 @@ permission from absent data.
 
 | Veto | Source |
 |------|--------|
-| The seat is held — `queued`, `notified` or `active` and access has not ended | `student_cohort_assignments` |
+| The seat is held — `queued`, `notified` or `active`; a pod frees up when its holder is marked completed, not when the access window passes | `student_cohort_assignments` |
 | A Guacamole session against the pod is still open | `guacamole_sessions` |
 | The pod was used inside the quiet period | `guacamole_sessions` |
 | The Guacamole collector is stale, failed or has never succeeded | `integration_connector_health` |

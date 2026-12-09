@@ -109,7 +109,7 @@ describe("pod eligibility", () => {
     expect(pod(result, 5).reasons[0]).toContain("seat held");
   });
 
-  it("ignores finished and cancelled seats", () => {
+  it("ignores finished seats but keeps a pod held when the cohort runs long", () => {
     const result = report({
       assignments: [
         assignment({ status: "completed" }),
@@ -122,7 +122,8 @@ describe("pod eligibility", () => {
     });
 
     expect(pod(result, 4).eligible).toBe(true);
-    expect(pod(result, 6).eligible).toBe(true);
+    expect(pod(result, 6).eligible).toBe(false);
+    expect(pod(result, 6).reasons[0]).toContain("seat held");
   });
 
   it("vetoes a pod with an open session and one used inside the quiet period", () => {

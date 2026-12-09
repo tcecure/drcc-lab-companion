@@ -172,13 +172,14 @@ export function buildPodEligibilityReport(input: {
     const podName = `Pod${String(podId).padStart(2, "0")}`;
     const reasons: string[] = [];
 
+    // A pod frees up when its holder is marked completed, not when the access
+    // window on the calendar passes - a cohort that runs long keeps its pods.
+    // This is the same rule seat allocation uses in lib/cohorts.ts.
     const holder =
       input.assignments.find(
         (assignment) =>
           podIdForAssignment(assignment) === podId &&
-          holdingStatuses.has(assignment.status) &&
-          (assignment.accessEndsAt === null ||
-            new Date(assignment.accessEndsAt).getTime() > now.getTime()),
+          holdingStatuses.has(assignment.status),
       ) ?? null;
 
     if (holder) {

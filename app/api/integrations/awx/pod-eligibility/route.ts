@@ -53,7 +53,16 @@ export async function GET(request: NextRequest) {
       Date.now() - Math.max(quietMinutes, 24 * 60) * 60000,
     ).toISOString();
 
-    const [assignments, sessions, connectors] = await Promise.all([
+    // Connector health is read first, and the sessions after it. Read the other
+    // way round, a collector run landing between the two would pair fresh
+    // health with a session snapshot taken before it and let a pod that is now
+    // occupied read as clear.
+    const connectors = await supabase
+      .from("integration_connector_health")
+      .select("connector, status, last_success_at")
+      .in("connector", [...requiredConnectors]);
+
+    const [assignments, sessions] = await Promise.all([
       supabase
         .from("student_cohort_assignments")
         .select(
@@ -63,11 +72,11 @@ export async function GET(request: NextRequest) {
       supabase
         .from("guacamole_sessions")
         .select("guac_username, connection_name, started_at, ended_at")
-        .or(`started_at.gte.${sessionsSince},ended_at.is.null`),
-      supabase
-        .from("integration_connector_health")
-        .select("connector, status, last_success_at")
-        .in("connector", [...requiredConnectors]),
+        // A session that began before the window but ended inside it still
+        // counts against the quiet period, so it is matched on its end too.
+        .or(
+          `started_at.gte.${sessionsSince},ended_at.gte.${sessionsSince},ended_at.is.null`,
+        ),
     ]);
 
     const failure = assignments.error ?? sessions.error ?? connectors.error;
