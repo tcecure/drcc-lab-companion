@@ -65,17 +65,21 @@ export async function GET(request: NextRequest) {
     // Open sessions are read on their own. Folded into the window query, a day
     // of finished sessions could push them past the row cap and an occupied pod
     // would read as clear; on their own they are a handful of rows.
-    const [assignments, openSessions, recentSessions] = await Promise.all([
+    const openSessions = await supabase
+      .from("guacamole_sessions")
+      .select("guac_username, connection_name, started_at, ended_at")
+      .is("ended_at", null);
+
+    // ...and the finished ones after them. A session the collector closes
+    // between the two reads is open in neither query if they run the other way
+    // round, and the pod would read as clear the moment its quiet period began.
+    const [assignments, recentSessions] = await Promise.all([
       supabase
         .from("student_cohort_assignments")
         .select(
           "cohort_number, seat_number, pod_name, lab_username, status, access_starts_at, access_ends_at",
         )
         .neq("status", "cancelled"),
-      supabase
-        .from("guacamole_sessions")
-        .select("guac_username, connection_name, started_at, ended_at")
-        .is("ended_at", null),
       supabase
         .from("guacamole_sessions")
         .select("guac_username, connection_name, started_at, ended_at")
