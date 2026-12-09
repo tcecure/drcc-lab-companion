@@ -62,7 +62,10 @@ export async function GET(request: NextRequest) {
       .select("connector, status, last_success_at")
       .in("connector", [...requiredConnectors]);
 
-    const [assignments, sessions] = await Promise.all([
+    // Open sessions are read on their own. Folded into the window query, a day
+    // of finished sessions could push them past the row cap and an occupied pod
+    // would read as clear; on their own they are a handful of rows.
+    const [assignments, openSessions, recentSessions] = await Promise.all([
       supabase
         .from("student_cohort_assignments")
         .select(
@@ -72,14 +75,23 @@ export async function GET(request: NextRequest) {
       supabase
         .from("guacamole_sessions")
         .select("guac_username, connection_name, started_at, ended_at")
+        .is("ended_at", null),
+      supabase
+        .from("guacamole_sessions")
+        .select("guac_username, connection_name, started_at, ended_at")
+        .not("ended_at", "is", null)
         // A session that began before the window but ended inside it still
         // counts against the quiet period, so it is matched on its end too.
-        .or(
-          `started_at.gte.${sessionsSince},ended_at.gte.${sessionsSince},ended_at.is.null`,
-        ),
+        .or(`started_at.gte.${sessionsSince},ended_at.gte.${sessionsSince}`)
+        .order("ended_at", { ascending: false })
+        .limit(5000),
     ]);
 
-    const failure = assignments.error ?? sessions.error ?? connectors.error;
+    const failure =
+      assignments.error ??
+      openSessions.error ??
+      recentSessions.error ??
+      connectors.error;
 
     if (failure) {
       throw new Error(failure.message);
@@ -102,7 +114,10 @@ export async function GET(request: NextRequest) {
       })),
       maxAgeMinutes,
       quietMinutes,
-      sessions: (sessions.data ?? []).map((row) => ({
+      sessions: [
+        ...(openSessions.data ?? []),
+        ...(recentSessions.data ?? []),
+      ].map((row) => ({
         connectionName: row.connection_name,
         endedAt: row.ended_at,
         guacUsername: row.guac_username,
